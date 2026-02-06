@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Ticket Automation Project - Flow Diagram</title>
+    <script src="https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #2563eb;
+            --secondary: #64748b;
+            --bg: #f8fafc;
+            --card-bg: #ffffff;
+            --text: #0f172a;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 40px;
+            line-height: 1.6;
+        }
+        .container {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        header {
+            text-align: center;
+            margin-bottom: 60px;
+        }
+        h1 {
+            font-weight: 600;
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            color: var(--primary);
+        }
+        p.subtitle {
+            color: var(--secondary);
+            font-size: 1.1rem;
+        }
+        .section {
+            background: var(--card-bg);
+            padding: 40px;
+            border-radius: 16px;
+            box-shadow: 0 4px 6px -1px rgb(0 0 0 / 0.1), 0 2px 4px -2px rgb(0 0 0 / 0.1);
+            margin-bottom: 40px;
+        }
+        h2 {
+            border-left: 4px solid var(--primary);
+            padding-left: 15px;
+            margin-bottom: 30px;
+            font-weight: 600;
+        }
+        .mermaid {
+            display: flex;
+            justify-content: center;
+            margin-top: 20px;
+        }
+        .description {
+            margin-top: 20px;
+            font-size: 0.95rem;
+            color: var(--secondary);
+        }
+        .tags {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .tag {
+            background: #e2e8f0;
+            padding: 4px 12px;
+            border-radius: 9999px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+    </style>
+    <script>
+        mermaid.initialize({ startOnLoad: true, theme: 'forest' });
+    </script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>Ticket Automation System</h1>
+            <p class="subtitle">Full Flow Architecture & RAG Retrieval Strategy</p>
+        </header>
+
+        <div class="section">
+            <div class="tags">
+                <span class="tag">Overview</span>
+                <span class="tag">Infrastructure</span>
+            </div>
+            <h2>1. High-Level System Architecture</h2>
+            <div class="mermaid">
+                graph TD
+                    subgraph "External Sources"
+                        CSV[CSV Datasets]
+                        GMAIL[Gmail Inbox]
+                        JIRA[Jira Projects]
+                    end
+
+                    subgraph "Core Backend (ticket_api)"
+                        INDEX_S[index_data.py / ingest_new_data.py]
+                        VDB[(ChromaDB - 7 Partitions)]
+                        QUERY_S[query_data.py]
+                        API[FastAPI Endpoint]
+                    end
+
+                    subgraph "Application Logic (email)"
+                        UI[Streamlit UI Chat]
+                        AGENT[LangGraph Agent]
+                        EMAIL_P[Email Processor]
+                        JIRA_P[Jira Processor]
+                    end
+
+                    subgraph "AWS AI Stack"
+                        TITAN[Bedrock: Titan Embeddings V2]
+                        CLAUDE[Bedrock: Claude 3.5 Sonnet]
+                    end
+
+                    CSV --> INDEX_S
+                    INDEX_S --> TITAN
+                    TITAN --> VDB
+                    
+                    GMAIL --> EMAIL_P
+                    JIRA --> JIRA_P
+                    UI --> AGENT
+                    
+                    AGENT --> API
+                    EMAIL_P --> API
+                    JIRA_P --> API
+                    
+                    API --> QUERY_S
+                    QUERY_S --> VDB
+                    QUERY_S --> TITAN
+                    QUERY_S --> CLAUDE
+            </div>
+            <div class="description">
+                The architecture is decoupled into three layers: Data Ingestion (Sharded ChromaDB), Query Services (Parallel Vector Search), and Multi-Channel Interfaces (UI, Email, Jira).
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="tags">
+                <span class="tag">RAG Strategy</span>
+                <span class="tag">Parallelism</span>
+            </div>
+            <h2>2. Parallel Retrieval Strategy (RAG)</h2>
+            <div class="mermaid">
+                sequenceDiagram
+                    participant Client
+                    participant API as FastAPI /query
+                    participant Engine as query_all_splits
+                    participant Bedrock as AWS Bedrock
+                    participant Partitions as VDB Partitions (1-7)
+
+                    Client->>API: User Query
+                    API->>Bedrock: Generate Query Embedding (Titan V2)
+                    Bedrock-->>API: Vector representation
+                    API->>Engine: Search Vector
+                    
+                    par Search Across Shards
+                        Engine->>Partitions: Query Part 1 (Top 5)
+                        Engine->>Partitions: Query Part 2 (Top 5)
+                        Engine->>Partitions: Query Part 3 (Top 5)
+                        Engine->>Partitions: Query Part 4 (Top 5)
+                        Engine->>Partitions: Query Part 5 (Top 5)
+                        Engine->>Partitions: Query Part 6 (Top 5)
+                        Engine->>Partitions: Query Part 7 (Top 5)
+                    end
+
+                    Partitions-->>Engine: Combined 35 candidates
+                    Engine->>Engine: Merge & Global Rank (Distance)
+                    Engine-->>API: Top-ranked chunks
+                    
+                    API->>Bedrock: Synthesize Answer (Claude 3.5 Sonnet)
+                    Bedrock-->>API: Professional RAG Response
+                    API-->>Client: Answer + Chunks + Citations
+            </div>
+            <div class="description">
+                This shows the parallel search execution. The system queries seven separate sharded partitions simultaneously to maintain high performance across large-scale historical ticket data.
+            </div>
+        </div>
+
+        <div class="section">
+            <div class="tags">
+                <span class="tag">User Experience</span>
+                <span class="tag">Agentic Flow</span>
+            </div>
+            <h2>3. Multi-Channel Interface Flow</h2>
+            <div class="mermaid">
+                flowchart LR
+                    subgraph "Streamlit UI Interface"
+                        A[User Chats] --> B[LangGraph Agent]
+                        B --> C{Technical?}
+                        C -- Yes --> D[Query Ticket API]
+                        C -- No --> E[Direct Greeting]
+                        D --> F[Display Answer]
+                        F --> G[Expand Chunks Logic]
+                        F --> H[Manual Notification 🔔]
+                    end
+
+                    subgraph "Email Interaction Flow"
+                        I[Inbox Polling] --> J[Intent Analysis]
+                        J -- Issue --> K[Query Ticket API]
+                        K --> L[Strict Template Gen]
+                        L -- Escalation --> M[Send to Backend/Frontend]
+                        L -- Direct --> N[Direct Reply]
+                    end
+            </div>
+            <div class="description">
+                The system separates logic for different channels: The UI uses an agentic flow for interactive support, while the Email channel uses a strict RAG template for operational consistency.
+            </div>
+        </div>
+    </div>
+</body>
+</html>

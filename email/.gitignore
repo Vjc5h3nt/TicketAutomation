@@ -1,0 +1,15 @@
+.env
+token.json
+.venv/
+venv/
+__pycache__/
+*.pyc
+# Google OAuth secrets
+email/client_secret_*.json
+.env
+
+# Environment & secrets
+.env
+token.json
+client_secret_*.json
+__pycache__/
